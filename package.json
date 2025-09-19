@@ -1,15 +1,15 @@
 {
   "name": "vggi",
   "version": "1.0.0",
-  "description": "Minimal Node.js starter",
-  "main": "index.js",
+  "description": "WebGL Wallis Conical Edge Wireframe Renderer",
+  "main": "src/main.js",
   "type": "module",
   "scripts": {
-    "start": "node index.js",
+    "start": "python3 -m http.server 8000",
     "lint": "echo 'No linter configured'",
     "test": "echo 'No tests yet' && exit 0"
   },
-  "keywords": [],
+  "keywords": ["webgl", "3d", "wireframe", "mathematical-surface"],
   "author": "",
   "license": "MIT",
   "private": true
