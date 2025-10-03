@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wallis Conical Edge Wireframe</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #1a1a1a;
+            color: white;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        canvas {
+            border: 1px solid #333;
+            background-color: #000;
+        }
+        .controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        label {
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+        input[type="range"] {
+            width: 150px;
+        }
+        button {
+            padding: 10px 20px;
+            background-color: #4caf50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+<h1>Wallis Conical Edge Wireframe</h1>
+<canvas id="glCanvas" width="800" height="600" style="width: 800px; height: 600px;"></canvas>
+<div class="controls">
+    <div class="control-group">
+        <label for="uSegments">U Segments:</label>
+        <input type="range" id="uSegments" min="10" max="100" value="50" />
+        <span id="uSegmentsValue">50</span>
+    </div>
+    <div class="control-group">
+        <label for="vSegments">V Segments:</label>
+        <input type="range" id="vSegments" min="10" max="100" value="50" />
+        <span id="vSegmentsValue">50</span>
+    </div>
+    <div class="control-group">
+        <label for="scale">Scale:</label>
+        <input type="range" id="scale" min="0.1" max="3.0" step="0.1" value="1.0" />
+        <span id="scaleValue">1.0</span>
+    </div>
+    <button id="resetView">Reset View</button>
+</div>
+
+<script type="module" src="../src/main.js"></script>
+<script>
+    window.addEventListener('error', (e) => {
+        console.error('[window.error]', e.error || e.message);
+    });
+
+    window.addEventListener('unhandledrejection', (e) => {
+        console.error('[unhandledrejection]', e.reason);
+    });
+
+    const glCanvas = document.getElementById('glCanvas');
+
+    glCanvas?.addEventListener('webglcontextlost', (e) => { console.error('[WebGL] context lost'); e.preventDefault(); }, false);
+    glCanvas?.addEventListener('webglcontextrestored', () => { console.warn('[WebGL] context restored, reload page'); }, false);
+
+    const u = document.getElementById('uSegments');
+    const v = document.getElementById('vSegments');
+    const s = document.getElementById('scale');
+
+    if (u) document.getElementById('uSegmentsValue').textContent = u.value;
+    if (v) document.getElementById('vSegmentsValue').textContent = v.value;
+    if (s) document.getElementById('scaleValue').textContent = s.value;
+
+    console.log('[index] controls initialized');
+  </script>
+</body>
+</html>
