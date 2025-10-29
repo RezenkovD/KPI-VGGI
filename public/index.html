@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Wallis Conical Edge Wireframe</title>
+    <title>Wallis Surface with Gouraud Shading</title>
     <style>
         body {
             margin: 0;
@@ -56,7 +56,7 @@
     </style>
 </head>
 <body>
-<h1>Wallis Conical Edge Wireframe</h1>
+<h1>Wallis Surface with Gouraud Shading</h1>
 <canvas id="glCanvas" width="800" height="600" style="width: 800px; height: 600px;"></canvas>
 <div class="controls">
     <div class="control-group">
@@ -75,6 +75,34 @@
         <span id="scaleValue">1.0</span>
     </div>
     <button id="resetView">Reset View</button>
+    <div class="control-group">
+        <label for="showWireframe">Show Wireframe:</label>
+        <input type="checkbox" id="showWireframe" />
+    </div>
+</div>
+
+<div class="controls">
+    <h3>Lighting Controls</h3>
+    <div class="control-group">
+        <label for="ambientIntensity">Ambient Intensity:</label>
+        <input type="range" id="ambientIntensity" min="0" max="1" step="0.1" value="0.3" />
+        <span id="ambientIntensityValue">0.3</span>
+    </div>
+    <div class="control-group">
+        <label for="diffuseIntensity">Diffuse Intensity:</label>
+        <input type="range" id="diffuseIntensity" min="0" max="2" step="0.1" value="0.7" />
+        <span id="diffuseIntensityValue">0.7</span>
+    </div>
+    <div class="control-group">
+        <label for="specularIntensity">Specular Intensity:</label>
+        <input type="range" id="specularIntensity" min="0" max="2" step="0.1" value="0.5" />
+        <span id="specularIntensityValue">0.5</span>
+    </div>
+    <div class="control-group">
+        <label for="specularShininess">Specular Shininess:</label>
+        <input type="range" id="specularShininess" min="1" max="128" step="1" value="32" />
+        <span id="specularShininessValue">32</span>
+    </div>
 </div>
 
 <script type="module" src="../src/main.js"></script>
@@ -95,10 +123,18 @@
     const u = document.getElementById('uSegments');
     const v = document.getElementById('vSegments');
     const s = document.getElementById('scale');
+    const ai = document.getElementById('ambientIntensity');
+    const di = document.getElementById('diffuseIntensity');
+    const si = document.getElementById('specularIntensity');
+    const ss = document.getElementById('specularShininess');
 
     if (u) document.getElementById('uSegmentsValue').textContent = u.value;
     if (v) document.getElementById('vSegmentsValue').textContent = v.value;
     if (s) document.getElementById('scaleValue').textContent = s.value;
+    if (ai) document.getElementById('ambientIntensityValue').textContent = ai.value;
+    if (di) document.getElementById('diffuseIntensityValue').textContent = di.value;
+    if (si) document.getElementById('specularIntensityValue').textContent = si.value;
+    if (ss) document.getElementById('specularShininessValue').textContent = ss.value;
 
     console.log('[index] controls initialized');
   </script>
