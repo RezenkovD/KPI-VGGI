@@ -73,6 +73,10 @@ export class WebGLApp {
         const vertexShaderSource = `
             attribute vec4 a_position;
             attribute vec3 a_normal;
+            attribute vec2 a_texCoord;
+            attribute vec3 a_tangent;
+            attribute vec3 a_bitangent;
+            
             uniform mat4 u_mvpMatrix;
             uniform mat4 u_modelMatrix;
             uniform mat4 u_viewMatrix;
@@ -81,6 +85,9 @@ export class WebGLApp {
             
             varying vec3 v_worldPosition;
             varying vec3 v_worldNormal;
+            varying vec2 v_texCoord;
+            varying vec3 v_tangent;
+            varying vec3 v_bitangent;
             varying vec3 v_lightDirection;
             varying vec3 v_viewDirection;
             
@@ -91,6 +98,13 @@ export class WebGLApp {
                 v_worldPosition = (u_modelMatrix * a_position).xyz;
                 v_worldNormal = normalize((u_modelMatrix * vec4(a_normal, 0.0)).xyz);
                 
+                // Transform tangent space basis to world space
+                v_tangent = normalize((u_modelMatrix * vec4(a_tangent, 0.0)).xyz);
+                v_bitangent = normalize((u_modelMatrix * vec4(a_bitangent, 0.0)).xyz);
+                
+                // Pass texture coordinates
+                v_texCoord = a_texCoord;
+                
                 // Calculate light and view directions
                 v_lightDirection = normalize(u_lightPosition - v_worldPosition);
                 v_viewDirection = normalize(u_viewerPosition - v_worldPosition);
@@ -99,7 +113,6 @@ export class WebGLApp {
         const fragmentShaderSource = `
             precision mediump float;
             
-            uniform vec3 u_color;
             uniform vec3 u_lightColor;
             uniform vec3 u_ambientColor;
             uniform float u_ambientIntensity;
@@ -107,32 +120,63 @@ export class WebGLApp {
             uniform float u_specularIntensity;
             uniform float u_specularShininess;
             
+            uniform sampler2D u_diffuseTexture;
+            uniform sampler2D u_specularTexture;
+            uniform sampler2D u_normalTexture;
+            
             varying vec3 v_worldPosition;
             varying vec3 v_worldNormal;
+            varying vec2 v_texCoord;
+            varying vec3 v_tangent;
+            varying vec3 v_bitangent;
             varying vec3 v_lightDirection;
             varying vec3 v_viewDirection;
             
             void main() {
+                // Sample textures
+                vec4 diffuseColor = texture2D(u_diffuseTexture, v_texCoord);
+                vec4 specularColor = texture2D(u_specularTexture, v_texCoord);
+                vec3 normalMap = texture2D(u_normalTexture, v_texCoord).rgb;
+                
+                // Transform normal from [0,1] to [-1,1] range
+                vec3 normalFromTexture = normalize(normalMap * 2.0 - 1.0);
+                
+                // Build TBN matrix (Tangent-Bitangent-Normal) for normal mapping
+                // Re-orthogonalize to ensure orthonormal basis (prioritizing normal)
+                vec3 N = normalize(v_worldNormal);
+                vec3 T = normalize(v_tangent);
+                vec3 B = normalize(v_bitangent);
+                
+                // Gram-Schmidt: make T orthogonal to N
+                T = normalize(T - dot(T, N) * N);
+                // Make B orthogonal to both N and T
+                B = normalize(B - dot(B, N) * N - dot(B, T) * T);
+                
+                // Build TBN matrix
+                mat3 TBN = mat3(T, B, N);
+                
+                // Transform normal from tangent space to world space
+                vec3 normal = normalize(TBN * normalFromTexture);
+                
                 // Normalize interpolated vectors
-                vec3 normal = normalize(v_worldNormal);
                 vec3 lightDir = normalize(v_lightDirection);
                 vec3 viewDir = normalize(v_viewDirection);
                 
                 // Ambient lighting
-                vec3 ambient = u_ambientColor * u_ambientIntensity;
+                vec3 ambient = u_ambientColor * u_ambientIntensity * diffuseColor.rgb;
                 
-                // Diffuse lighting
+                // Diffuse lighting (modulated by diffuse texture)
                 float diff = max(dot(normal, lightDir), 0.0);
-                vec3 diffuse = u_lightColor * diff * u_diffuseIntensity;
+                vec3 diffuse = u_lightColor * diff * u_diffuseIntensity * diffuseColor.rgb;
                 
-                // Specular lighting
+                // Specular lighting (modulated by specular texture)
                 vec3 reflectDir = reflect(-lightDir, normal);
                 float spec = pow(max(dot(viewDir, reflectDir), 0.0), u_specularShininess);
-                vec3 specular = u_lightColor * spec * u_specularIntensity;
+                vec3 specular = u_lightColor * spec * u_specularIntensity * specularColor.rgb;
                 
                 // Combine all lighting components
-                vec3 result = (ambient + diffuse + specular) * u_color;
-                gl_FragColor = vec4(result, 1.0);
+                vec3 result = ambient + diffuse + specular;
+                gl_FragColor = vec4(result, diffuseColor.a);
             }
         `;
         const vertexShader = this._createShader(this.gl.VERTEX_SHADER, vertexShaderSource);
@@ -152,16 +196,25 @@ export class WebGLApp {
         this.uniforms.viewMatrixLocation = this.gl.getUniformLocation(this.program, 'u_viewMatrix');
         this.uniforms.lightPositionLocation = this.gl.getUniformLocation(this.program, 'u_lightPosition');
         this.uniforms.viewerPositionLocation = this.gl.getUniformLocation(this.program, 'u_viewerPosition');
-        this.uniforms.colorLocation = this.gl.getUniformLocation(this.program, 'u_color');
         this.uniforms.lightColorLocation = this.gl.getUniformLocation(this.program, 'u_lightColor');
         this.uniforms.ambientColorLocation = this.gl.getUniformLocation(this.program, 'u_ambientColor');
         this.uniforms.ambientIntensityLocation = this.gl.getUniformLocation(this.program, 'u_ambientIntensity');
         this.uniforms.diffuseIntensityLocation = this.gl.getUniformLocation(this.program, 'u_diffuseIntensity');
         this.uniforms.specularIntensityLocation = this.gl.getUniformLocation(this.program, 'u_specularIntensity');
         this.uniforms.specularShininessLocation = this.gl.getUniformLocation(this.program, 'u_specularShininess');
-        if (!this.uniforms.mvpMatrixLocation || !this.uniforms.colorLocation) {
+        this.uniforms.diffuseTextureLocation = this.gl.getUniformLocation(this.program, 'u_diffuseTexture');
+        this.uniforms.specularTextureLocation = this.gl.getUniformLocation(this.program, 'u_specularTexture');
+        this.uniforms.normalTextureLocation = this.gl.getUniformLocation(this.program, 'u_normalTexture');
+        if (!this.uniforms.mvpMatrixLocation) {
             console.warn('[WebGLApp] Uniform locations might be null');
         }
+        
+        this.textures = {
+            diffuse: null,
+            specular: null,
+            normal: null
+        };
+        this._loadTextures();
     }
 
     _createShader(type, source) {
@@ -188,6 +241,63 @@ export class WebGLApp {
             return null;
         }
         return program;
+    }
+
+    _loadTextures() {
+        this.textures.diffuse = this._createProceduralTexture(256, 256, (x, y) => {
+            const pattern = Math.sin(x * 0.1) * Math.cos(y * 0.1) * 0.3 + 0.7;
+            return [
+                Math.floor(200 * pattern), // R
+                Math.floor(150 * pattern), // G
+                Math.floor(100 * pattern), // B
+                255 // A
+            ];
+        });
+        
+        this.textures.specular = this._createProceduralTexture(256, 256, (x, y) => {
+            const pattern = Math.sin(x * 0.2) * Math.cos(y * 0.2) * 0.4 + 0.6;
+            const spec = Math.floor(255 * pattern);
+            return [spec, spec, spec, 255];
+        });
+        
+        this.textures.normal = this._createProceduralTexture(256, 256, (x, y) => {
+            const nx = (Math.sin(x * 0.15) * Math.cos(y * 0.15)) * 0.5;
+            const ny = (Math.cos(x * 0.15) * Math.sin(y * 0.15)) * 0.5;
+            const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+            return [
+                Math.floor((nx * 0.5 + 0.5) * 255),
+                Math.floor((ny * 0.5 + 0.5) * 255),
+                Math.floor((nz * 0.5 + 0.5) * 255),
+                255
+            ];
+        });
+        
+        console.log('[WebGLApp] Textures created');
+    }
+
+    _createProceduralTexture(width, height, pixelFn) {
+        const texture = this.gl.createTexture();
+        this.gl.bindTexture(this.gl.TEXTURE_2D, texture);
+        
+        const imageData = new Uint8Array(width * height * 4);
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const pixel = pixelFn(x, y);
+                const index = (y * width + x) * 4;
+                imageData[index] = pixel[0];
+                imageData[index + 1] = pixel[1];
+                imageData[index + 2] = pixel[2];
+                imageData[index + 3] = pixel[3];
+            }
+        }
+        
+        this.gl.texImage2D(this.gl.TEXTURE_2D, 0, this.gl.RGBA, width, height, 0, this.gl.RGBA, this.gl.UNSIGNED_BYTE, imageData);
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_WRAP_S, this.gl.REPEAT);
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_WRAP_T, this.gl.REPEAT);
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_MIN_FILTER, this.gl.LINEAR);
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAG_FILTER, this.gl.LINEAR);
+        
+        return texture;
     }
 
     _setupModel() {
@@ -321,9 +431,6 @@ export class WebGLApp {
         if (this.uniforms.viewerPositionLocation) {
             this.gl.uniform3f(this.uniforms.viewerPositionLocation, this.camera.position[0], this.camera.position[1], this.camera.position[2]);
         }
-        if (this.uniforms.colorLocation) {
-            this.gl.uniform3f(this.uniforms.colorLocation, 0.8, 0.6, 0.4); // Warm surface color
-        }
         if (this.uniforms.lightColorLocation) {
             this.gl.uniform3f(this.uniforms.lightColorLocation, this.lighting.lightColor[0], this.lighting.lightColor[1], this.lighting.lightColor[2]);
         }
@@ -341,6 +448,24 @@ export class WebGLApp {
         }
         if (this.uniforms.specularShininessLocation) {
             this.gl.uniform1f(this.uniforms.specularShininessLocation, this.lighting.specularShininess);
+        }
+        
+        if (this.textures.diffuse && this.uniforms.diffuseTextureLocation) {
+            this.gl.activeTexture(this.gl.TEXTURE0);
+            this.gl.bindTexture(this.gl.TEXTURE_2D, this.textures.diffuse);
+            this.gl.uniform1i(this.uniforms.diffuseTextureLocation, 0);
+        }
+        
+        if (this.textures.specular && this.uniforms.specularTextureLocation) {
+            this.gl.activeTexture(this.gl.TEXTURE1);
+            this.gl.bindTexture(this.gl.TEXTURE_2D, this.textures.specular);
+            this.gl.uniform1i(this.uniforms.specularTextureLocation, 1);
+        }
+        
+        if (this.textures.normal && this.uniforms.normalTextureLocation) {
+            this.gl.activeTexture(this.gl.TEXTURE2);
+            this.gl.bindTexture(this.gl.TEXTURE_2D, this.textures.normal);
+            this.gl.uniform1i(this.uniforms.normalTextureLocation, 2);
         }
         
         if (Math.floor(this.lightAngle * 100) % 1000 === 0) {
@@ -393,7 +518,8 @@ export class WebGLApp {
         if (positionLocation === -1) return;
         this.gl.vertexAttribPointer(positionLocation, 3, this.gl.FLOAT, false, 0, 0);
         this.gl.enableVertexAttribArray(positionLocation);
-        if (this.uniforms.colorLocation) this.gl.uniform3f(this.uniforms.colorLocation, 1.0, 1.0, 1.0);
+        // Color is now provided by diffuse texture
+        // if (this.uniforms.colorLocation) this.gl.uniform3f(this.uniforms.colorLocation, 1.0, 1.0, 1.0);
         const identity = mat4.identity(mat4.create());
         if (this.uniforms.mvpMatrixLocation) {
             this.gl.uniformMatrix4fv(this.uniforms.mvpMatrixLocation, false, identity);

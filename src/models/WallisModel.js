@@ -13,6 +13,9 @@ export class WallisModel {
         this.vMax = 1;
         this.vertices = [];
         this.normals = [];
+        this.texCoords = [];
+        this.tangents = [];
+        this.bitangents = [];
         this.indices = [];
         this.uLines = [];
         this.vLines = [];
@@ -23,6 +26,9 @@ export class WallisModel {
     _generateSurface() {
         this.vertices = [];
         this.normals = [];
+        this.texCoords = [];
+        this.tangents = [];
+        this.bitangents = [];
         this.indices = [];
         this.uLines = [];
         this.vLines = [];
@@ -34,11 +40,14 @@ export class WallisModel {
         for (let i = 0; i <= this.uSegments; i++) {
             surfacePoints[i] = [];
             const u = this.uMin + i * uStep;
+            const uTex = i / this.uSegments; // Texture coordinate U
             for (let j = 0; j <= this.vSegments; j++) {
                 const v = this.vMin + j * vStep;
+                const vTex = j / this.vSegments; // Texture coordinate V
                 const point = this._calculateWallisPoint(u, v);
                 surfacePoints[i][j] = point;
                 this.vertices.push(...point);
+                this.texCoords.push(uTex, vTex);
             }
         }
         
@@ -60,6 +69,16 @@ export class WallisModel {
         this.normals = [];
         for (let i = 0; i < calculatedNormals.length; i++) {
             this.normals.push(...calculatedNormals[i]);
+        }
+        
+        console.log('[WallisModel] Calculating tangent and bitangent vectors...');
+        const calculatedTangents = this._calculateTangentsAndBitangents();
+        
+        this.tangents = [];
+        this.bitangents = [];
+        for (let i = 0; i < calculatedTangents.tangents.length; i++) {
+            this.tangents.push(...calculatedTangents.tangents[i]);
+            this.bitangents.push(...calculatedTangents.bitangents[i]);
         }
         
         for (let j = 0; j <= this.vSegments; j++) {
@@ -184,6 +203,131 @@ export class WallisModel {
         return angle;
     }
 
+    _calculateTangentsAndBitangents() {
+        const vertexTangents = new Array(this.vertices.length / 3).fill(null).map(() => [0, 0, 0]);
+        const vertexBitangents = new Array(this.vertices.length / 3).fill(null).map(() => [0, 0, 0]);
+        const vertexCounts = new Array(this.vertices.length / 3).fill(0);
+        
+        for (let i = 0; i < this.indices.length; i += 3) {
+            const i1 = this.indices[i];
+            const i2 = this.indices[i + 1];
+            const i3 = this.indices[i + 2];
+            
+            const v1 = [this.vertices[i1 * 3], this.vertices[i1 * 3 + 1], this.vertices[i1 * 3 + 2]];
+            const v2 = [this.vertices[i2 * 3], this.vertices[i2 * 3 + 1], this.vertices[i2 * 3 + 2]];
+            const v3 = [this.vertices[i3 * 3], this.vertices[i3 * 3 + 1], this.vertices[i3 * 3 + 2]];
+            
+            const uv1 = [this.texCoords[i1 * 2], this.texCoords[i1 * 2 + 1]];
+            const uv2 = [this.texCoords[i2 * 2], this.texCoords[i2 * 2 + 1]];
+            const uv3 = [this.texCoords[i3 * 2], this.texCoords[i3 * 2 + 1]];
+            
+            const edge1 = [v2[0] - v1[0], v2[1] - v1[1], v2[2] - v1[2]];
+            const edge2 = [v3[0] - v1[0], v3[1] - v1[1], v3[2] - v1[2]];
+            
+            const deltaUV1 = [uv2[0] - uv1[0], uv2[1] - uv1[1]];
+            const deltaUV2 = [uv3[0] - uv1[0], uv3[1] - uv1[1]];
+            
+            const denominator = deltaUV1[0] * deltaUV2[1] - deltaUV2[0] * deltaUV1[1];
+            if (Math.abs(denominator) < 0.0001) continue;
+            const f = 1.0 / denominator;
+            
+            const tangent = [
+                f * (deltaUV2[1] * edge1[0] - deltaUV1[1] * edge2[0]),
+                f * (deltaUV2[1] * edge1[1] - deltaUV1[1] * edge2[1]),
+                f * (deltaUV2[1] * edge1[2] - deltaUV1[1] * edge2[2])
+            ];
+            
+            const bitangent = [
+                f * (-deltaUV2[0] * edge1[0] + deltaUV1[0] * edge2[0]),
+                f * (-deltaUV2[0] * edge1[1] + deltaUV1[0] * edge2[1]),
+                f * (-deltaUV2[0] * edge1[2] + deltaUV1[0] * edge2[2])
+            ];
+            
+            vertexTangents[i1][0] += tangent[0];
+            vertexTangents[i1][1] += tangent[1];
+            vertexTangents[i1][2] += tangent[2];
+            vertexBitangents[i1][0] += bitangent[0];
+            vertexBitangents[i1][1] += bitangent[1];
+            vertexBitangents[i1][2] += bitangent[2];
+            vertexCounts[i1]++;
+            
+            vertexTangents[i2][0] += tangent[0];
+            vertexTangents[i2][1] += tangent[1];
+            vertexTangents[i2][2] += tangent[2];
+            vertexBitangents[i2][0] += bitangent[0];
+            vertexBitangents[i2][1] += bitangent[1];
+            vertexBitangents[i2][2] += bitangent[2];
+            vertexCounts[i2]++;
+            
+            vertexTangents[i3][0] += tangent[0];
+            vertexTangents[i3][1] += tangent[1];
+            vertexTangents[i3][2] += tangent[2];
+            vertexBitangents[i3][0] += bitangent[0];
+            vertexBitangents[i3][1] += bitangent[1];
+            vertexBitangents[i3][2] += bitangent[2];
+            vertexCounts[i3]++;
+        }
+        
+        const orthoTangents = [];
+        const orthoBitangents = [];
+        
+        for (let i = 0; i < vertexTangents.length; i++) {
+            if (vertexCounts[i] > 0) {
+                const avgTangent = [
+                    vertexTangents[i][0] / vertexCounts[i],
+                    vertexTangents[i][1] / vertexCounts[i],
+                    vertexTangents[i][2] / vertexCounts[i]
+                ];
+                const avgBitangent = [
+                    vertexBitangents[i][0] / vertexCounts[i],
+                    vertexBitangents[i][1] / vertexCounts[i],
+                    vertexBitangents[i][2] / vertexCounts[i]
+                ];
+                
+                const normal = [
+                    this.normals[i * 3],
+                    this.normals[i * 3 + 1],
+                    this.normals[i * 3 + 2]
+                ];
+                
+                const n = this._normalize(normal);
+                
+                const tangentDotNormal = avgTangent[0] * n[0] + avgTangent[1] * n[1] + avgTangent[2] * n[2];
+                const tangent = [
+                    avgTangent[0] - tangentDotNormal * n[0],
+                    avgTangent[1] - tangentDotNormal * n[1],
+                    avgTangent[2] - tangentDotNormal * n[2]
+                ];
+                const t = this._normalize(tangent);
+                
+                const bitangentDotNormal = avgBitangent[0] * n[0] + avgBitangent[1] * n[1] + avgBitangent[2] * n[2];
+                const bitangentDotTangent = avgBitangent[0] * t[0] + avgBitangent[1] * t[1] + avgBitangent[2] * t[2];
+                const bitangent = [
+                    avgBitangent[0] - bitangentDotNormal * n[0] - bitangentDotTangent * t[0],
+                    avgBitangent[1] - bitangentDotNormal * n[1] - bitangentDotTangent * t[1],
+                    avgBitangent[2] - bitangentDotNormal * n[2] - bitangentDotTangent * t[2]
+                ];
+                const b = this._normalize(bitangent);
+                
+                orthoTangents.push(t);
+                orthoBitangents.push(b);
+            } else {
+                orthoTangents.push([1, 0, 0]);
+                orthoBitangents.push([0, 1, 0]);
+            }
+        }
+        
+        return { tangents: orthoTangents, bitangents: orthoBitangents };
+    }
+    
+    _normalize(v) {
+        const length = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        if (length > 0.0001) {
+            return [v[0] / length, v[1] / length, v[2] / length];
+        }
+        return [0, 0, 1];
+    }
+
     _setupBuffers() {
         this.vertexBuffer = this.gl.createBuffer();
         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.vertexBuffer);
@@ -192,6 +336,18 @@ export class WallisModel {
         this.normalBuffer = this.gl.createBuffer();
         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.normalBuffer);
         this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(this.normals), this.gl.STATIC_DRAW);
+        
+        this.texCoordBuffer = this.gl.createBuffer();
+        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.texCoordBuffer);
+        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(this.texCoords), this.gl.STATIC_DRAW);
+        
+        this.tangentBuffer = this.gl.createBuffer();
+        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.tangentBuffer);
+        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(this.tangents), this.gl.STATIC_DRAW);
+        
+        this.bitangentBuffer = this.gl.createBuffer();
+        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.bitangentBuffer);
+        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(this.bitangents), this.gl.STATIC_DRAW);
         
         this.indexBuffer = this.gl.createBuffer();
         this.gl.bindBuffer(this.gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
@@ -235,6 +391,9 @@ export class WallisModel {
         
         const positionLocation = gl.getAttribLocation(program, 'a_position');
         const normalLocation = gl.getAttribLocation(program, 'a_normal');
+        const texCoordLocation = gl.getAttribLocation(program, 'a_texCoord');
+        const tangentLocation = gl.getAttribLocation(program, 'a_tangent');
+        const bitangentLocation = gl.getAttribLocation(program, 'a_bitangent');
         
         if (positionLocation === -1) {
             console.error('Position attribute not found');
@@ -251,6 +410,24 @@ export class WallisModel {
                     gl.bindBuffer(gl.ARRAY_BUFFER, this.normalBuffer);
                     gl.vertexAttribPointer(normalLocation, 3, gl.FLOAT, false, 0, 0);
                     gl.enableVertexAttribArray(normalLocation);
+                }
+                
+                if (texCoordLocation !== -1 && this.texCoordBuffer) {
+                    gl.bindBuffer(gl.ARRAY_BUFFER, this.texCoordBuffer);
+                    gl.vertexAttribPointer(texCoordLocation, 2, gl.FLOAT, false, 0, 0);
+                    gl.enableVertexAttribArray(texCoordLocation);
+                }
+                
+                if (tangentLocation !== -1 && this.tangentBuffer) {
+                    gl.bindBuffer(gl.ARRAY_BUFFER, this.tangentBuffer);
+                    gl.vertexAttribPointer(tangentLocation, 3, gl.FLOAT, false, 0, 0);
+                    gl.enableVertexAttribArray(tangentLocation);
+                }
+                
+                if (bitangentLocation !== -1 && this.bitangentBuffer) {
+                    gl.bindBuffer(gl.ARRAY_BUFFER, this.bitangentBuffer);
+                    gl.vertexAttribPointer(bitangentLocation, 3, gl.FLOAT, false, 0, 0);
+                    gl.enableVertexAttribArray(bitangentLocation);
                 }
                 
                 gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
@@ -309,6 +486,15 @@ export class WallisModel {
         }
         if (this.normalBuffer) {
             this.gl.deleteBuffer(this.normalBuffer);
+        }
+        if (this.texCoordBuffer) {
+            this.gl.deleteBuffer(this.texCoordBuffer);
+        }
+        if (this.tangentBuffer) {
+            this.gl.deleteBuffer(this.tangentBuffer);
+        }
+        if (this.bitangentBuffer) {
+            this.gl.deleteBuffer(this.bitangentBuffer);
         }
         if (this.indexBuffer) {
             this.gl.deleteBuffer(this.indexBuffer);
