@@ -44,6 +44,14 @@ export class WebGLApp {
         this.lightAngle = 0;
         this.showWireframe = false;
         
+        this.textureRotation = {
+            centerU: 0.5,  // Center point in u parameter space (0-1)
+            centerV: 0.5,  // Center point in v parameter space (0-1)
+            angle: 0.0     // Rotation angle in radians
+        };
+        
+        this.keysPressed = new Set();
+        
         this.lighting = {
             ambientColor: [0.2, 0.2, 0.3],
             ambientIntensity: 0.3,
@@ -58,18 +66,35 @@ export class WebGLApp {
 
     init() {
         console.log('[WebGLApp] init');
-        this._setupShaders();
-        if (!this.program) {
-            console.error('[WebGLApp] Shader program not created');
-            return;
+        try {
+            console.log('[WebGLApp] Calling _setupShaders...');
+            this._setupShaders();
+            console.log('[WebGLApp] _setupShaders completed, program:', this.program);
+            if (!this.program) {
+                console.error('[WebGLApp] Shader program not created');
+                return;
+            }
+            console.log('[WebGLApp] Calling _setupModel...');
+            this._setupModel();
+            console.log('[WebGLApp] Calling _setupEventListeners...');
+            this._setupEventListeners();
+            console.log('[WebGLApp] Calling _setupMatrices...');
+            this._setupMatrices();
+            
+            // Initialize UI values
+            this._updateTextureRotationUI();
+            console.log('[WebGLApp] Initial texture rotation values:', this.textureRotation);
+            
+            console.log('[WebGLApp] Starting render loop...');
+            this._render();
+        } catch (error) {
+            console.error('[WebGLApp] ERROR in init:', error);
+            throw error;
         }
-        this._setupModel();
-        this._setupEventListeners();
-        this._setupMatrices();
-        this._render();
     }
 
     _setupShaders() {
+        console.log('[WebGLApp] _setupShaders called');
         const vertexShaderSource = `
             attribute vec4 a_position;
             attribute vec3 a_normal;
@@ -123,6 +148,8 @@ export class WebGLApp {
             uniform sampler2D u_diffuseTexture;
             uniform sampler2D u_specularTexture;
             uniform sampler2D u_normalTexture;
+            uniform vec2 u_textureRotationCenter;
+            uniform float u_textureRotationAngle;
             
             varying vec3 v_worldPosition;
             varying vec3 v_worldNormal;
@@ -133,10 +160,20 @@ export class WebGLApp {
             varying vec3 v_viewDirection;
             
             void main() {
-                // Sample textures
-                vec4 diffuseColor = texture2D(u_diffuseTexture, v_texCoord);
-                vec4 specularColor = texture2D(u_specularTexture, v_texCoord);
-                vec3 normalMap = texture2D(u_normalTexture, v_texCoord).rgb;
+                // Apply texture rotation around the specified center point
+                vec2 center = u_textureRotationCenter;
+                vec2 offset = v_texCoord - center;
+                float cosAngle = cos(u_textureRotationAngle);
+                float sinAngle = sin(u_textureRotationAngle);
+                vec2 rotated = vec2(
+                    offset.x * cosAngle - offset.y * sinAngle,
+                    offset.x * sinAngle + offset.y * cosAngle
+                ) + center;
+                
+                // Sample textures with rotated coordinates
+                vec4 diffuseColor = texture2D(u_diffuseTexture, rotated);
+                vec4 specularColor = texture2D(u_specularTexture, rotated);
+                vec3 normalMap = texture2D(u_normalTexture, rotated).rgb;
                 
                 // Transform normal from [0,1] to [-1,1] range
                 vec3 normalFromTexture = normalize(normalMap * 2.0 - 1.0);
@@ -182,14 +219,18 @@ export class WebGLApp {
         const vertexShader = this._createShader(this.gl.VERTEX_SHADER, vertexShaderSource);
         const fragmentShader = this._createShader(this.gl.FRAGMENT_SHADER, fragmentShaderSource);
         if (!vertexShader || !fragmentShader) {
-            console.error('[WebGLApp] Failed to compile shaders');
+            console.error('[WebGLApp] ❌ Failed to compile shaders');
             return;
         }
+        console.log('[WebGLApp] ✓ Shaders compiled successfully');
+        
         this.program = this._createProgram(vertexShader, fragmentShader);
         if (!this.program) {
-            console.error('[WebGLApp] Failed to link program');
+            console.error('[WebGLApp] ❌ Failed to link program');
             return;
         }
+        console.log('[WebGLApp] ✓ Program linked successfully');
+        
         this.gl.useProgram(this.program);
         this.uniforms.mvpMatrixLocation = this.gl.getUniformLocation(this.program, 'u_mvpMatrix');
         this.uniforms.modelMatrixLocation = this.gl.getUniformLocation(this.program, 'u_modelMatrix');
@@ -205,6 +246,26 @@ export class WebGLApp {
         this.uniforms.diffuseTextureLocation = this.gl.getUniformLocation(this.program, 'u_diffuseTexture');
         this.uniforms.specularTextureLocation = this.gl.getUniformLocation(this.program, 'u_specularTexture');
         this.uniforms.normalTextureLocation = this.gl.getUniformLocation(this.program, 'u_normalTexture');
+        this.uniforms.textureRotationCenterLocation = this.gl.getUniformLocation(this.program, 'u_textureRotationCenter');
+        this.uniforms.textureRotationAngleLocation = this.gl.getUniformLocation(this.program, 'u_textureRotationAngle');
+        
+        // Debug uniform locations - CRITICAL for debugging
+        console.log('[WebGLApp] Checking texture rotation uniforms...');
+        console.log('[WebGLApp] textureRotationCenterLocation:', this.uniforms.textureRotationCenterLocation);
+        console.log('[WebGLApp] textureRotationAngleLocation:', this.uniforms.textureRotationAngleLocation);
+        
+        if (!this.uniforms.textureRotationCenterLocation) {
+            console.error('[WebGLApp] ❌ ERROR: u_textureRotationCenter uniform location is NULL!');
+            console.error('[WebGLApp] This means the shader does not have this uniform or it was optimized out.');
+        } else {
+            console.log('[WebGLApp] ✓ u_textureRotationCenter uniform location found:', this.uniforms.textureRotationCenterLocation);
+        }
+        if (!this.uniforms.textureRotationAngleLocation) {
+            console.error('[WebGLApp] ❌ ERROR: u_textureRotationAngle uniform location is NULL!');
+            console.error('[WebGLApp] This means the shader does not have this uniform or it was optimized out.');
+        } else {
+            console.log('[WebGLApp] ✓ u_textureRotationAngle uniform location found:', this.uniforms.textureRotationAngleLocation);
+        }
         if (!this.uniforms.mvpMatrixLocation) {
             console.warn('[WebGLApp] Uniform locations might be null');
         }
@@ -318,6 +379,7 @@ export class WebGLApp {
     }
 
     _setupEventListeners() {
+        console.log('[WebGLApp] _setupEventListeners called');
         this.canvas.addEventListener('mousedown', (e) => {
             this.mouse.isDown = true;
             this.mouse.lastX = e.clientX;
@@ -377,6 +439,191 @@ export class WebGLApp {
         window.addEventListener('resize', () => {
             this._setupMatrices();
         });
+        
+        // Keyboard controls for texture rotation center
+        // Make canvas focusable for keyboard events
+        this.canvas.setAttribute('tabindex', '0');
+        this.canvas.style.outline = 'none';
+        
+        // Focus canvas on click
+        this.canvas.addEventListener('click', () => {
+            this.canvas.focus();
+            console.log('[WebGLApp] Canvas focused');
+        });
+        
+        // Auto-focus canvas when page loads
+        setTimeout(() => {
+            this.canvas.focus();
+            console.log('[WebGLApp] Canvas auto-focused');
+        }, 100);
+        
+        // Universal keyboard handler - works everywhere
+        const handleKeyDown = (e) => {
+            // Log ALL keydown events for debugging
+            const originalKey = e.key;
+            const key = (e.key || '').toLowerCase();
+            const code = (e.code || '').toLowerCase();
+            
+            // Always log d/D keys for debugging
+            if (originalKey === 'd' || originalKey === 'D' || code === 'keyd') {
+                console.log('[WebGLApp] 🔍 D KEY DETECTED - originalKey:', originalKey, 'key:', key, 'code:', code, 'target:', e.target?.tagName, 'type:', e.type);
+            }
+            
+            console.log('[WebGLApp] KEYDOWN - key:', originalKey, '->', key, 'code:', code, 'target:', e.target?.tagName);
+            
+            // Check both key and code - handle both uppercase and lowercase
+            let actualKey = null;
+            
+            // First try to get from key (handles both 'd' and 'D')
+            if (key && key.length > 0 && ['a', 'd', 'w', 's'].includes(key)) {
+                actualKey = key;
+                console.log('[WebGLApp] ✓ Found key from e.key:', actualKey);
+            }
+            // If key didn't work, try to map from code
+            else if (code === 'keyd') {
+                actualKey = 'd';
+            } else if (code === 'keya') {
+                actualKey = 'a';
+            } else if (code === 'keyw') {
+                actualKey = 'w';
+            } else if (code === 'keys') {
+                actualKey = 's';
+            }
+            
+            if (actualKey) {
+                e.preventDefault();
+                e.stopPropagation();
+                this.keysPressed.add(actualKey);
+                console.log('[WebGLApp] ✓ Key active:', actualKey, 'All keys:', Array.from(this.keysPressed));
+            } else {
+                if (originalKey === 'd' || originalKey === 'D' || code === 'keyd') {
+                    console.error('[WebGLApp] ❌ D key pressed but NOT processed! originalKey:', originalKey, 'key:', key, 'code:', code, 'key.length:', key?.length);
+                }
+            }
+        };
+        
+        const handleKeyUp = (e) => {
+            const originalKey = e.key;
+            const key = (e.key || '').toLowerCase();
+            const code = (e.code || '').toLowerCase();
+            
+            console.log('[WebGLApp] KEYUP - key:', originalKey, '->', key, 'code:', code);
+            
+            // Try to remove key from keysPressed using multiple methods
+            let removed = false;
+            
+            if (key && ['a', 'd', 'w', 's'].includes(key)) {
+                this.keysPressed.delete(key);
+                removed = true;
+                console.log('[WebGLApp] Key released:', key, 'Remaining keys:', Array.from(this.keysPressed));
+            } else if (code === 'keyd') {
+                this.keysPressed.delete('d');
+                removed = true;
+                console.log('[WebGLApp] Key released (from code): d');
+            } else if (code === 'keya') {
+                this.keysPressed.delete('a');
+                removed = true;
+            } else if (code === 'keyw') {
+                this.keysPressed.delete('w');
+                removed = true;
+            } else if (code === 'keys') {
+                this.keysPressed.delete('s');
+                removed = true;
+            }
+            
+            // If key was one of our keys but wasn't removed, try to remove all possible variants
+            if (!removed && (['a', 'd', 'w', 's'].includes(key) || ['keya', 'keyd', 'keyw', 'keys'].includes(code))) {
+                console.warn('[WebGLApp] ⚠️ Key not removed properly, clearing all keys');
+                this.keysPressed.clear();
+            }
+        };
+        
+        // Clear keys when window loses focus (prevents stuck keys)
+        window.addEventListener('blur', () => {
+            console.log('[WebGLApp] Window lost focus, clearing all keys');
+            this.keysPressed.clear();
+        });
+        
+        // Clear keys when canvas loses focus
+        this.canvas.addEventListener('blur', () => {
+            console.log('[WebGLApp] Canvas lost focus, clearing all keys');
+            this.keysPressed.clear();
+        });
+        
+        // Attach to multiple targets for maximum compatibility
+        document.addEventListener('keydown', handleKeyDown, true);
+        document.addEventListener('keyup', handleKeyUp, true);
+        window.addEventListener('keydown', handleKeyDown, true);
+        window.addEventListener('keyup', handleKeyUp, true);
+        this.canvas.addEventListener('keydown', handleKeyDown, true);
+        this.canvas.addEventListener('keyup', handleKeyUp, true);
+        
+        console.log('[WebGLApp] ✓ Keyboard listeners attached to document, window, and canvas');
+        console.log('[WebGLApp] Press A/D/W/S keys to test keyboard input');
+    }
+    
+    _updateTextureRotationUI() {
+        const centerUElem = document.getElementById('centerUValue');
+        const centerVElem = document.getElementById('centerVValue');
+        const angleElem = document.getElementById('angleValue');
+        
+        if (centerUElem) {
+            centerUElem.textContent = this.textureRotation.centerU.toFixed(3);
+        } else {
+            console.warn('[WebGLApp] centerUValue element not found');
+        }
+        if (centerVElem) {
+            centerVElem.textContent = this.textureRotation.centerV.toFixed(3);
+        } else {
+            console.warn('[WebGLApp] centerVValue element not found');
+        }
+        if (angleElem) {
+            angleElem.textContent = this.textureRotation.angle.toFixed(2);
+        } else {
+            console.warn('[WebGLApp] angleValue element not found');
+        }
+    }
+    
+    _handleTextureRotationInput() {
+        const moveSpeed = 0.02; // Speed of movement in texture space per frame
+        
+        // Debug: log all pressed keys (less frequently to avoid spam)
+        if (this.keysPressed.size > 0 && Math.random() < 0.01) {
+            console.log('[WebGLApp] Active keys:', Array.from(this.keysPressed), 'centerU:', this.textureRotation.centerU.toFixed(3), 'centerV:', this.textureRotation.centerV.toFixed(3));
+        }
+        
+        if (this.keysPressed.has('a')) {
+            const oldValue = this.textureRotation.centerU;
+            this.textureRotation.centerU = Math.max(0.0, this.textureRotation.centerU - moveSpeed);
+            if (oldValue !== this.textureRotation.centerU) {
+                console.log('[WebGLApp] A pressed - centerU:', oldValue.toFixed(3), '->', this.textureRotation.centerU.toFixed(3));
+            }
+        }
+        if (this.keysPressed.has('d')) {
+            const oldValue = this.textureRotation.centerU;
+            this.textureRotation.centerU = Math.min(1.0, this.textureRotation.centerU + moveSpeed);
+            if (oldValue !== this.textureRotation.centerU) {
+                console.log('[WebGLApp] D pressed - centerU:', oldValue.toFixed(3), '->', this.textureRotation.centerU.toFixed(3));
+            } else if (Math.random() < 0.01) {
+                console.log('[WebGLApp] D pressed but centerU already at max (1.0)');
+            }
+        }
+        if (this.keysPressed.has('s')) {
+            const oldValue = this.textureRotation.centerV;
+            this.textureRotation.centerV = Math.max(0.0, this.textureRotation.centerV - moveSpeed);
+            if (oldValue !== this.textureRotation.centerV) {
+                console.log('[WebGLApp] S pressed - centerV:', oldValue.toFixed(3), '->', this.textureRotation.centerV.toFixed(3));
+            }
+        }
+        if (this.keysPressed.has('w')) {
+            const oldValue = this.textureRotation.centerV;
+            this.textureRotation.centerV = Math.min(1.0, this.textureRotation.centerV + moveSpeed);
+            if (oldValue !== this.textureRotation.centerV) {
+                console.log('[WebGLApp] W pressed - centerV:', oldValue.toFixed(3), '->', this.textureRotation.centerV.toFixed(3));
+            } else if (Math.random() < 0.01) {
+                console.log('[WebGLApp] W pressed but centerV already at max (1.0)');
+            }
+        }
     }
 
     _updateModel() {
@@ -405,7 +652,20 @@ export class WebGLApp {
         this.gl.enable(this.gl.DEPTH_TEST);
         this.gl.depthFunc(this.gl.LEQUAL);
         
+        // Handle keyboard input for texture rotation center
+        this._handleTextureRotationInput();
+        
         this.lightAngle += 0.01;
+        // Update texture rotation angle (continuous rotation)
+        // Angle increases by 0.05 radians per frame (~60 FPS = ~3 rad/sec = ~172 degrees/sec)
+        // Increased speed to make rotation more visible
+        this.textureRotation.angle += 0.05;
+        
+        // Keep angle in reasonable range (optional, for very long sessions)
+        if (this.textureRotation.angle > Math.PI * 2) {
+            this.textureRotation.angle -= Math.PI * 2;
+        }
+        
         const lightRadius = 3.0;
         const lightPosition = [
             Math.cos(this.lightAngle) * lightRadius,
@@ -468,9 +728,46 @@ export class WebGLApp {
             this.gl.uniform1i(this.uniforms.normalTextureLocation, 2);
         }
         
-        if (Math.floor(this.lightAngle * 100) % 1000 === 0) {
+        // Set texture rotation uniforms - CRITICAL for texture rotation to work
+        if (this.uniforms.textureRotationCenterLocation) {
+            this.gl.uniform2f(this.uniforms.textureRotationCenterLocation, 
+                this.textureRotation.centerU, 
+                this.textureRotation.centerV);
+        } else {
+            // Log error only once per second to avoid spam
+            if (!this._lastUniformError || Date.now() - this._lastUniformError > 1000) {
+                console.error('[WebGLApp] ❌ textureRotationCenterLocation is NULL - texture rotation will NOT work!');
+                this._lastUniformError = Date.now();
+            }
+        }
+        if (this.uniforms.textureRotationAngleLocation) {
+            this.gl.uniform1f(this.uniforms.textureRotationAngleLocation, this.textureRotation.angle);
+        } else {
+            // Log error only once per second to avoid spam
+            if (!this._lastUniformError || Date.now() - this._lastUniformError > 1000) {
+                console.error('[WebGLApp] ❌ textureRotationAngleLocation is NULL - texture rotation will NOT work!');
+                this._lastUniformError = Date.now();
+            }
+        }
+        
+        // Update UI with current values
+        this._updateTextureRotationUI();
+        
+        // Debug output every 60 frames
+        if (Math.floor(this.lightAngle * 100) % 600 === 0) {
+            console.log('[WebGLApp] Texture rotation:', {
+                centerU: this.textureRotation.centerU,
+                centerV: this.textureRotation.centerV,
+                angle: this.textureRotation.angle,
+                keysPressed: Array.from(this.keysPressed)
+            });
+        }
+        
+        // Removed frequent logging - only log once
+        if (!this._hasLoggedPositions && Math.floor(this.lightAngle * 100) % 1000 === 0) {
             console.log('Light position:', lightPosition);
             console.log('Camera position:', this.camera.position);
+            this._hasLoggedPositions = true;
         }
         
         this.uniforms.showWireframe = this.showWireframe;
