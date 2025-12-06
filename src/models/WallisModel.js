@@ -433,7 +433,11 @@ export class WallisModel {
                 gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
                 gl.drawElements(gl.TRIANGLES, this.indices.length, gl.UNSIGNED_SHORT, 0);
                 
-                console.log('[WallisModel] Rendered', this.indices.length / 3, 'triangles');
+                // Removed frequent logging - only log on first render
+                if (!this._hasRendered) {
+                    console.log('[WallisModel] Rendered', this.indices.length / 3, 'triangles');
+                    this._hasRendered = true;
+                }
             } catch (error) {
                 console.error('[WallisModel] Error during triangle rendering:', error);
             }

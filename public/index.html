@@ -57,7 +57,7 @@
 </head>
 <body>
 <h1>Wallis Surface with Gouraud Shading</h1>
-<canvas id="glCanvas" width="800" height="600" style="width: 800px; height: 600px;"></canvas>
+<canvas id="glCanvas" width="800" height="600" style="width: 800px; height: 600px;" tabindex="0"></canvas>
 <div class="controls">
     <div class="control-group">
         <label for="uSegments">U Segments:</label>
@@ -102,6 +102,18 @@
         <label for="specularShininess">Specular Shininess:</label>
         <input type="range" id="specularShininess" min="1" max="128" step="1" value="32" />
         <span id="specularShininessValue">32</span>
+    </div>
+</div>
+
+<div class="controls">
+    <h3>Texture Rotation Controls</h3>
+    <p style="color: #aaa; font-size: 12px; margin: 10px 0;">
+        Use keyboard to move texture rotation center (click canvas first to focus):<br/>
+        <strong>A/D</strong> - Move along U parameter<br/>
+        <strong>W/S</strong> - Move along V parameter
+    </p>
+    <div id="textureRotationInfo" style="color: #4caf50; font-size: 12px; margin: 10px 0; font-family: monospace;">
+        Center U: <span id="centerUValue">0.50</span> | Center V: <span id="centerVValue">0.50</span> | Angle: <span id="angleValue">0.00</span>
     </div>
 </div>
 
